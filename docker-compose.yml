@@ -1,0 +1,75 @@
+services:
+  traefik:
+    image: traefik:v2.9
+    container_name: traefik
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: always
+  frontend:
+    image: nginx:latest
+    container_name: frontend
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=Host(`app.localhost`)"
+      - "traefik.http.routers.frontend.entrypoints=web"
+      - "traefik.http.services.frontend.loadbalancer.server.port=80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html
+    restart: always
+    depends_on:
+      - app
+  app:
+    image: php:8.2-apache
+    container_name: app
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.app.rule=Host(`api.localhost`)"
+      - "traefik.http.routers.app.entrypoints=web"
+      - "traefik.http.services.app.loadbalancer.server.port=80"
+    volumes:
+      - ./backend:/var/www/html
+    restart: always
+    depends_on:
+      - db
+    command: bash -c "docker-php-ext-install pdo pdo_mysql && apache2-foreground"
+  db:
+    image: mysql:8.0
+    container_name: db
+
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: tareas
+      MYSQL_USER: dev
+      MYSQL_PASSWORD: pruebaphp
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./tareas.sql:/docker-entrypoint-initdb.d/tareas.sql
+    ports:
+      - 3306:3306
+    restart: always
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: phpmyadmin
+    environment:
+      PMA_HOST: db
+      PMA_USER: dev
+      PMA_PASSWORD: pruebaphp
+      PMA_PORT: 3306
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.phpmyadmin.rule=Host(`phpmyadmin.localhost`)"
+      - "traefik.http.routers.phpmyadmin.entrypoints=web"
+      - "traefik.http.services.phpmyadmin.loadbalancer.server.port=80"
+    depends_on:
+      - db
+    restart: always
+
+volumes:
+  db_data:
